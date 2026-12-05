@@ -1,0 +1,50 @@
+# Enforces: feature|fix → develop ; develop → main (release).
+# Protect main and develop on GitHub (PR required, no force-push, no deletion).
+# Merged feature/fix head branches are deleted by the repo setting
+# delete_branch_on_merge. develop survives a release PR because it is protected.
+# restore-develop.yml recreates develop if it is deleted anyway.
+#
+# Copy to: <repo>/.github/workflows/branch-policy.yml
+name: Branch policy
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+jobs:
+  enforce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce branching model
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          echo "PR: ${HEAD} → ${BASE}"
+
+          case "${BASE}" in
+            main)
+              if [ "${HEAD}" != "develop" ]; then
+                echo "::error::PRs into main must come from develop (release). Got head='${HEAD}'."
+                echo "Use: feature/* or fix/* → develop, then develop → main."
+                exit 1
+              fi
+              echo "OK: release PR develop → main"
+              ;;
+            develop)
+              case "${HEAD}" in
+                feature/*|fix/*)
+                  echo "OK: work PR ${HEAD} → develop"
+                  ;;
+                *)
+                  echo "::error::PRs into develop must come from feature/* or fix/*. Got head='${HEAD}'."
+                  exit 1
+                  ;;
+              esac
+              ;;
+            *)
+              echo "::error::Unexpected PR base '${BASE}'. Allowed targets: develop, main."
+              exit 1
+              ;;
+          esac
